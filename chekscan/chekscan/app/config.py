@@ -1,0 +1,73 @@
+"""Конфігурація з середовища / .env. Ключ у repr не потрапляє."""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+try:
+    from dotenv import load_dotenv
+except ImportError:  # python-dotenv необовʼязковий для тестів
+    load_dotenv = None
+
+BASE_DIR = Path(__file__).resolve().parent.parent  # корінь проєкту
+
+
+def _p(value: str) -> str:
+    p = Path(value)
+    return str(p if p.is_absolute() else BASE_DIR / p)
+
+
+@dataclass(frozen=True)
+class Settings:
+    llm_provider: str = "mock"          # mock | recorded | openai_compat
+    record_mode: str = "replay"         # replay | record | passthrough
+    mock_mode: str = "ok"
+    llm_base_url: str = ""
+    llm_api_key: str = field(default="", repr=False)
+    llm_model: str = "mock-model"
+    llm_model_version: str = ""
+    structured_mode: str = "json_schema"  # json_schema | json_object
+    price_in_per_1m: float = 0.0
+    price_out_per_1m: float = 0.0
+    timeout_s: float = 30.0
+    gateway_retries: int = 2
+    gateway_backoff_s: float = 0.5
+    budget_daily_usd: float = 1.0
+    budget_daily_calls: int = 200
+    max_image_bytes: int = 5_000_000
+    # бюджет контексту (токени, оцінка)
+    ctx_system_max_tokens: int = 1500
+    ctx_note_max_tokens: int = 300
+    image_tokens_estimate: int = 1100
+    # перевірки змісту
+    sum_tolerance: float = 0.05
+    # шляхи
+    db_path: str = str(BASE_DIR / "data" / "chekscan.db")
+    recordings_dir: str = str(BASE_DIR / "tests" / "recordings" / "receipt_extract")
+    prompts_dir: str = str(BASE_DIR / "prompts")
+
+    @classmethod
+    def from_env(cls) -> "Settings":
+        if load_dotenv:
+            load_dotenv(BASE_DIR / ".env")
+        e = os.getenv
+        return cls(
+            llm_provider=e("LLM_PROVIDER", "mock"),
+            record_mode=e("RECORD_MODE", "replay"),
+            mock_mode=e("MOCK_MODE", "ok"),
+            llm_base_url=e("LLM_BASE_URL", ""),
+            llm_api_key=e("LLM_API_KEY", ""),
+            llm_model=e("LLM_MODEL") or "mock-model",
+            llm_model_version=e("LLM_MODEL_VERSION", ""),
+            structured_mode=e("STRUCTURED_MODE", "json_schema"),
+            price_in_per_1m=float(e("PRICE_IN_PER_1M", "0")),
+            price_out_per_1m=float(e("PRICE_OUT_PER_1M", "0")),
+            timeout_s=float(e("LLM_TIMEOUT_S", "30")),
+            gateway_retries=int(e("GATEWAY_RETRIES", "2")),
+            budget_daily_usd=float(e("BUDGET_DAILY_USD", "1.0")),
+            budget_daily_calls=int(e("BUDGET_DAILY_CALLS", "200")),
+            max_image_bytes=int(e("MAX_IMAGE_BYTES", "5000000")),
+            db_path=_p(e("DB_PATH", "data/chekscan.db")),
+            recordings_dir=_p(e("RECORDINGS_DIR", "tests/recordings/receipt_extract")),
+        )
