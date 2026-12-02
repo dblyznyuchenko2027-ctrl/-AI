@@ -9,6 +9,7 @@ import re
 import socket
 import threading
 import time
+import random
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, replace
@@ -16,6 +17,7 @@ from datetime import date, datetime, timedelta
 from typing import Callable, Protocol
 
 from ..telemetry import log_event
+from ..resilience import remaining_s, check_deadline, CircuitBreaker
 
 NBU_URL = "https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange"
 _CUR = re.compile(r"^[A-Z]{3}$")
@@ -25,8 +27,8 @@ MAX_BODY = 65_536  # відповідь на одну валюту — кіль�
 class ExternalError(Exception):
     """kind: timeout | unavailable | bad_response | no_rate. Текст — лише для журналу."""
 
-    def __init__(self, kind: str, detail: str = ""):
-        self.kind, self.detail = kind, detail
+    def __init__(self, kind: str, detail: str = "", retry_after: int | None = None):
+        self.kind, self.detail, self.retry_after = kind, detail, retry_after
         super().__init__(f"{kind}: {detail}")
 
     @property
@@ -59,10 +61,17 @@ class NbuFxClient:
     def _http_get(self, url: str) -> bytes:
         req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "chekscan/3"})
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout_s) as r:  # URL збираємо самі, схема https
+            check_deadline()
+            left = remaining_s()
+            effective_timeout = min(self.timeout_s, left) if left is not None else self.timeout_s
+            with urllib.request.urlopen(req, timeout=effective_timeout) as r:  # URL збираємо самі, схема https
                 body = r.read(MAX_BODY + 1)
         except urllib.error.HTTPError as e:
-            raise ExternalError("unavailable" if e.code == 429 or e.code >= 500 else "bad_response", f"http {e.code}")
+            retry_after = None
+            try: retry_after = max(0, int(float(e.headers.get("Retry-After"))))
+            except (ValueError, TypeError): pass
+            raise ExternalError("unavailable" if e.code == 429 or e.code >= 500 else "bad_response",
+                                f"http {e.code}", retry_after=retry_after)
         except (socket.timeout, TimeoutError) as e:
             raise ExternalError("timeout", str(e)[:100]) from e
         except urllib.error.URLError as e:
@@ -83,7 +92,12 @@ class NbuFxClient:
                 return self._fetch(url)
             except ExternalError as e:
                 if e.retryable and attempt <= self.retries:
-                    self._sleep(self.backoff_s * 2 ** (attempt - 1))
+                    pause = max(self.backoff_s * 2 ** (attempt - 1) * random.uniform(0.8, 1.2), e.retry_after or 0)
+                    left = remaining_s()
+                    if left is not None and pause >= left:
+                        raise ExternalError("timeout", "deadline before FX retry")
+                    self._sleep(pause)
+                    check_deadline()
                     continue
                 raise
         raise AssertionError("unreachable")
@@ -141,6 +155,7 @@ class ResilientFx:
         self._cache: dict[tuple[str, date], tuple[float, FxQuote]] = {}
         self._fails, self._open_until = 0, 0.0
         self._lock = threading.Lock()
+        self.breaker = CircuitBreaker("fx", fail_threshold, cooldown_s, clock)
 
     @property
     def name(self) -> str:
@@ -155,8 +170,16 @@ class ResilientFx:
             if self._fails >= self.fail_threshold and now < self._open_until:
                 raise ExternalError("unavailable", "запобіжник відкрито")
         try:
+            self.breaker.before()
+        except Exception as e:
+            raise ExternalError("unavailable", "circuit open") from e
+        try:
             q = self.inner.rate(currency, on_date)
         except ExternalError as e:
+            if e.retryable:
+                self.breaker.failure(e.kind)
+            else:
+                self.breaker.success()
             if e.retryable:
                 with self._lock:
                     self._fails += 1
@@ -166,6 +189,7 @@ class ResilientFx:
             raise
         with self._lock:
             self._fails = 0
+            self.breaker.success()
             if len(self._cache) >= self.max_entries:
                 self._cache.pop(next(iter(self._cache)))
             self._cache[key] = (now, q)

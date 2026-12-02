@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+import time
 
 from ..errors import AppError
 from ..gateway import Gateway
@@ -55,6 +56,7 @@ def extract_receipt(image: bytes, mime: str, note: str, *, gateway: Gateway, set
     tpl = load_template(settings.prompts_dir, SCENARIO, TEMPLATE_VERSION_OCR if ocr is not None else TEMPLATE_VERSION)
     schema = json_schema() if settings.structured_mode == "json_schema" else None
     ctx = build_context(tpl, image, mime, note, settings, schema, ocr_text=ocr_text)
+    log_event("pipeline_stage", stage="context", status="ok")
     req = LLMRequest(messages=ctx.messages, model=settings.llm_model, temperature=tpl.temperature,
                      max_tokens=tpl.max_tokens, schema_name=SCHEMA_NAME, response_schema=schema)
     meta_log = {"template_version": tpl.version, "schema": tpl.schema, "context": ctx.composition}
@@ -62,7 +64,10 @@ def extract_receipt(image: bytes, mime: str, note: str, *, gateway: Gateway, set
     errors: list[str] = []
     for attempt in range(1, MAX_ATTEMPTS + 1):
         res = gateway.complete(req, purpose="extract", meta={**meta_log, "validation_attempt": attempt})
+        validation_started = time.perf_counter()
         extraction, errors = validate_raw(res.text, settings.sum_tolerance)
+        log_event("pipeline_stage", stage="validation", status="ok" if extraction is not None else "failed",
+                  duration_s=round(time.perf_counter() - validation_started, 3), validation_attempt=attempt)
         if extraction is not None:
             meta = Meta(model=res.model, template_version=tpl.version, schema_version=SCHEMA_VERSION, attempts=attempt,
                         provider_kind=PROVIDER_KIND.get(gateway.provider.name, "main"))

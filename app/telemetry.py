@@ -3,6 +3,9 @@ from __future__ import annotations
 
 import json
 import logging
+import logging.handlers
+import os
+from pathlib import Path
 import re
 
 logger = logging.getLogger("chekscan")
@@ -33,6 +36,23 @@ def short_raw(raw: str, limit: int = 300) -> str:
     return mask(raw[:limit])
 
 
+_ALLOWED = {"request_id", "kind", "status", "type", "provider", "model", "purpose", "attempt", "ok",
+            "tokens_in", "tokens_out", "cost_usd", "latency_s", "template_version", "schema",
+            "validation_attempt", "errors", "dependency", "failures", "cooldown_s", "cache_hit",
+            "stage", "duration_s", "owner_hash", "retry_after", "fallback", "event_id", "engine", "chars", "source", "currency", "status", "cache_hit"}
+
+def configure_jsonl(path: str) -> None:
+    """Окремий JSONL з ротацією; шлях за замовчуванням поза репозиторієм."""
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    if any(getattr(h, "baseFilename", None) == str(Path(path).resolve()) for h in logger.handlers):
+        return
+    handler = logging.handlers.RotatingFileHandler(path, maxBytes=2_000_000, backupCount=5, encoding="utf-8")
+    handler.setFormatter(logging.Formatter("%(message)s")); logger.addHandler(handler)
+    logger.setLevel(logging.INFO)
+
 def log_event(event: str, **fields) -> None:
-    line = json.dumps({"event": event, **fields}, ensure_ascii=False, default=str)
+    from .resilience import request_id_var
+    safe = {k: v for k, v in fields.items() if k in _ALLOWED}
+    safe["request_id"] = safe.get("request_id") or request_id_var.get()
+    line = json.dumps({"event": event, **safe}, ensure_ascii=False, default=str)
     logger.info(mask(line))

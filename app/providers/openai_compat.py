@@ -5,6 +5,7 @@ import time
 
 from ..errors import AppError
 from .base import LLMRequest, LLMResult
+from ..resilience import remaining_s, check_deadline
 
 
 def _translate(exc: Exception) -> AppError:
@@ -14,7 +15,13 @@ def _translate(exc: Exception) -> AppError:
     if isinstance(exc, openai.APITimeoutError):
         return AppError("timeout", detail=type(exc).__name__)
     if isinstance(exc, openai.RateLimitError):
-        return AppError("rate_limit", detail=type(exc).__name__)
+        retry_after = None
+        try:
+            value = exc.response.headers.get("retry-after")
+            retry_after = max(0, int(float(value))) if value else None
+        except (ValueError, TypeError):
+            pass
+        return AppError("rate_limit", detail=type(exc).__name__, server_retry_after=retry_after)
     if isinstance(exc, (openai.APIConnectionError, openai.InternalServerError)):
         return AppError("unavailable", detail=type(exc).__name__)
     if isinstance(exc, (openai.AuthenticationError, openai.PermissionDeniedError)):
@@ -35,9 +42,11 @@ class OpenAICompatProvider:
 
         self._s = settings
         # max_retries=0: повтори робить шлюз, а не SDK
+        import httpx
+        timeout = httpx.Timeout(settings.read_timeout_s, connect=settings.connect_timeout_s)
         self._client = OpenAI(base_url=settings.llm_base_url or None,
                               api_key=settings.llm_api_key or "none",
-                              timeout=settings.timeout_s, max_retries=0)
+                              timeout=timeout, max_retries=0)
 
     def complete(self, req: LLMRequest) -> LLMResult:
         kwargs = dict(model=req.model, messages=req.messages,
@@ -48,6 +57,12 @@ class OpenAICompatProvider:
         else:
             kwargs["response_format"] = {"type": "json_object"}
         t0 = time.perf_counter()
+        check_deadline()
+        left = remaining_s()
+        if left is not None:
+            import httpx
+            kwargs["timeout"] = httpx.Timeout(min(self._s.read_timeout_s, left),
+                                               connect=min(self._s.connect_timeout_s, left))
         try:
             resp = self._client.chat.completions.create(**kwargs)
         except Exception as exc:  # noqa: BLE001 — перекладаємо все в види контракту

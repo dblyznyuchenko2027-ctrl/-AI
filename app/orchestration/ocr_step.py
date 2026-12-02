@@ -16,19 +16,23 @@ OCR_TEXT_MAX_CHARS = 20_000
 def run_ocr(engine, image: bytes, mime: str) -> tuple[OcrInfo | None, str]:
     """(інфо, текст). engine=None → (None, ''): етап 3 вимкнено, поведінка як на етапі 2."""
     if engine is None:
+        log_event("pipeline_stage", stage="ocr", status="skipped")
         return None, ""
     t0 = time.monotonic()
     try:
         res = engine.read(image, mime)
     except OcrError as e:
         log_event("ocr", ok=False, engine=engine.name, kind=e.kind)       # без тексту й без вмісту фото
+        log_event("pipeline_stage", stage="ocr", status="failed")
         return OcrInfo(engine=engine.name, status="failed"), ""
     except Exception as e:  # будь-який збій рушія не має валити запит
         log_event("ocr", ok=False, engine=engine.name, kind="internal", type=type(e).__name__)
+        log_event("pipeline_stage", stage="ocr", status="failed")
         return OcrInfo(engine=engine.name, status="failed"), ""
     text = (res.text or "").strip()[:OCR_TEXT_MAX_CHARS]
     latency = round(time.monotonic() - t0, 3)
     log_event("ocr", ok=True, engine=engine.name, chars=len(text), latency_s=latency)
+    log_event("pipeline_stage", stage="ocr", status="ok" if text else "empty", duration_s=latency)
     return OcrInfo(engine=engine.name, status="used" if text else "empty", latency_s=latency), text
 
 

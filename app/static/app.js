@@ -22,7 +22,9 @@ const ERROR_HINT = {
   not_found: "Оновіть список «Мої чеки» і відкрийте чек знову.",
   conflict: "Оновіть чек: його стан міг змінитися.",
   timeout: "Зачекайте кілька секунд і повторіть.",
-  rate_limit: "Зачекайте хвилину і повторіть.",
+  rate_limit: "Провайдер обмежив частоту запитів. Зачекайте й повторіть.",
+  user_rate_limit: "Ви досягли власного ліміту запитів. Дочекайтеся Retry-After.",
+  internal: "Внутрішня помилка. Назвіть розробнику код запиту.",
   unavailable: "Сервіс тимчасово недоступний — спробуйте трохи пізніше.",
   auth: "Повтор нічого не змінить. Повідомте розробника й назвіть код запиту.",
   bad_request: "Повтор нічого не змінить. Повідомте розробника й назвіть код запиту.",
@@ -123,7 +125,7 @@ $("note").addEventListener("input", () => {
 $("form").addEventListener("submit", (e) => { e.preventDefault(); runRecognition(); });
 $("cancel").addEventListener("click", () => { if (S.ctrl) S.ctrl.abort(); });
 
-async function runRecognition() {
+async function runRecognition(bypassCache = false) {
   if (S.state === "waiting") return;                       // захист від подвійного натискання
   if (S.variants.some((v) => v.edited) && S.variants[S.cur] && S.variants[S.cur].edited &&
       !confirm("У поточному варіанті є ваші правки. Новий варіант зʼявиться поруч, правки не втратяться. Продовжити? Це новий виклик моделі.")) return;
@@ -134,10 +136,10 @@ async function runRecognition() {
   const fd = new FormData();
   fd.append("file", S.file); fd.append("note", $("note").value);
   try {
-    const r = await fetch("/receipts", { method: "POST", body: fd, signal: S.ctrl.signal, headers: { "Idempotency-Key": S.key } });
+    const r = await fetch("/receipts", { method: "POST", body: fd, signal: S.ctrl.signal, headers: { "Idempotency-Key": S.key, ...(bypassCache ? { "X-Bypass-Cache": "true" } : {}) } });
     const body = await readJson(r);
     stopWait();
-    if (!r.ok) { applyState("error"); showServerError(r, body, runRecognition); return; }
+    if (!r.ok) { applyState("error"); showServerError(r, body, () => runRecognition(true)); return; }
     S.key = newKey();
     S.variants.push(body); S.cur = S.variants.length - 1; S.editing = false;
     history.replaceState(null, "", `?id=${encodeURIComponent(body.id)}`);
@@ -146,7 +148,7 @@ async function runRecognition() {
     stopWait();
     applyState("error");
     if (e && e.name === "AbortError") showCancelled();
-    else showConnectionError(runRecognition);
+    else showConnectionError(() => runRecognition(true));
   }
 }
 
@@ -211,7 +213,7 @@ function showConnectionError(retry) {
   errorBox({ title: "Немає звʼязку із сервером.", hint: "Перевірте мережу. Введене збережено — натисніть «Повторити».", retry });
 }
 function showCancelled() {
-  errorBox({ title: "Очікування скасовано.", info: true, retry: runRecognition,
+  errorBox({ title: "Очікування скасовано.", info: true, retry: () => runRecognition(true),
     hint: "Запит міг дійти до сервера й зберегтися — перевірте «Мої чеки». Якщо повторити, той самий запит не створить дубліката. Введене збережено." });
 }
 
