@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="790" viewBox="0 0 1100 790" role="img" aria-labelledby="title desc">
+<title id="title">ЧекСкан AI — архітектура етапу 4</title><desc id="desc">Архітектура з наскрізним дедлайном, лімітами, кешем, circuit breaker і JSONL telemetry.</desc>
+<defs><marker id="arrow" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0 0 L10 4 L0 8z" fill="#526174"/></marker><style>
+text{font-family:Arial,sans-serif;fill:#172334}.h{font-size:22px;font-weight:700}.t{font-size:16px;font-weight:700}.s{font-size:13px;fill:#34445a}.box{fill:#f7f9fc;stroke:#526174;stroke-width:1.5;rx:12}.blue{fill:#e8f1ff;stroke:#3974b9}.green{fill:#e9f7ef;stroke:#39835a}.amber{fill:#fff4dc;stroke:#b78327}.purple{fill:#f2ebff;stroke:#7858a6}.line{stroke:#526174;stroke-width:2;fill:none;marker-end:url(#arrow)}.dash{stroke:#8a6aab;stroke-width:2;stroke-dasharray:7 5;fill:none}
+</style></defs>
+<rect width="1100" height="790" fill="#fff"/>
+<text x="550" y="38" text-anchor="middle" class="h">Етап 4: стійкість, ліміти й спостережуваність</text>
+<!-- client -->
+<rect x="35" y="85" width="200" height="110" class="box blue"/><text x="135" y="116" text-anchor="middle" class="t">Інтерфейс</text><text x="135" y="143" text-anchor="middle" class="s">HTML + JS</text><text x="135" y="165" text-anchor="middle" class="s">cache / fallback label</text>
+<!-- API -->
+<rect x="285" y="75" width="765" height="590" class="box"/><text x="667" y="105" text-anchor="middle" class="t">Сервер FastAPI</text>
+<rect x="325" y="130" width="220" height="105" class="box blue"/><text x="435" y="160" text-anchor="middle" class="t">Middleware</text><text x="435" y="185" text-anchor="middle" class="s">request_id + deadline</text><text x="435" y="205" text-anchor="middle" class="s">X-Request-ID</text>
+<rect x="590" y="130" width="415" height="105" class="box green"/><text x="797" y="160" text-anchor="middle" class="t">Контроль доступу до ресурсів</text><text x="797" y="185" text-anchor="middle" class="s">per-user token bucket · concurrency</text><text x="797" y="205" text-anchor="middle" class="s">денний бюджет · AI kill switch</text>
+<rect x="325" y="270" width="310" height="120" class="box blue"/><text x="480" y="300" text-anchor="middle" class="t">Прикладний сервіс</text><text x="480" y="325" text-anchor="middle" class="s">валідація · ідемпотентність</text><text x="480" y="347" text-anchor="middle" class="s">owner-scoped cache + TTL</text><text x="480" y="369" text-anchor="middle" class="s">X-Bypass-Cache</text>
+<rect x="685" y="270" width="320" height="120" class="box purple"/><text x="845" y="300" text-anchor="middle" class="t">Оркестрація</text><text x="845" y="325" text-anchor="middle" class="s">OCR → LLM → validation → FX</text><text x="845" y="347" text-anchor="middle" class="s">спільний абсолютний дедлайн</text><text x="845" y="369" text-anchor="middle" class="s">деградація без блокування чека</text>
+<rect x="325" y="430" width="310" height="95" class="box amber"/><text x="480" y="460" text-anchor="middle" class="t">Gateway + LLM breaker</text><text x="480" y="485" text-anchor="middle" class="s">connect/read timeout · retries=0 SDK</text><text x="480" y="505" text-anchor="middle" class="s">backoff + jitter + Retry-After</text>
+<rect x="685" y="430" width="320" height="95" class="box amber"/><text x="845" y="460" text-anchor="middle" class="t">Залежності</text><text x="845" y="485" text-anchor="middle" class="s">LLM provider · Tesseract OCR</text><text x="845" y="505" text-anchor="middle" class="s">НБУ FX + FX breaker/cache</text>
+<rect x="325" y="565" width="310" height="65" class="box green"/><text x="480" y="590" text-anchor="middle" class="t">SQLite Repo</text><text x="480" y="612" text-anchor="middle" class="s">transaction · idempotency</text>
+<rect x="685" y="565" width="320" height="65" class="box purple"/><text x="845" y="590" text-anchor="middle" class="t">JSONL telemetry</text><text x="845" y="612" text-anchor="middle" class="s">allowlist · rotation · request_id</text>
+<!-- connectors -->
+<path d="M235 140 H285" class="line"/><path d="M545 180 H590" class="line"/><path d="M435 235 V270" class="line"/><path d="M635 330 H685" class="line"/><path d="M845 390 V430" class="line"/><path d="M685 478 H635" class="line"/><path d="M480 390 V430" class="line"/><path d="M480 525 V565" class="line"/><path d="M845 525 V565" class="line"/>
+<!-- cross cutting -->
+<rect x="35" y="250" width="200" height="250" class="box purple"/><text x="135" y="282" text-anchor="middle" class="t">Наскрізні гарантії</text><text x="55" y="320" class="s">• deadline propagation</text><text x="55" y="350" class="s">• retry cap = 3 / call</text><text x="55" y="380" class="s">• breaker availability only</text><text x="55" y="410" class="s">• error envelope</text><text x="55" y="440" class="s">• owner isolation</text><text x="55" y="470" class="s">• no secrets / no PII</text>
+<path d="M235 375 H270 V640 H685" class="dash"/>
+<text x="550" y="710" text-anchor="middle" class="s">Health показує локальний стан breaker і AI_ENABLED — без виклику моделі</text>
+<text x="550" y="735" text-anchor="middle" class="s">Fallback LLM не налаштовано: використовується контрольована помилка; OCR/FX можуть деградувати незалежно</text>
+</svg>

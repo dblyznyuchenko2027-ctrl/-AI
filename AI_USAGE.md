@@ -11,3 +11,10 @@
 - **Що перевірила/змінила я:** _(заповніть: `pytest` повністю; які стани інтерфейсу пройшли вручну з `OCR_MOCK_MODE`/`FX_MOCK_MODE`; результат `pytest -m live`; що виправили)_.
 - **Рішення, які можу пояснити:** чому OCR лише звіряє й підказує, а не замінює модель; чому розбіжність OCR — попередження, а не відмова; чому текст OCR не зберігається; чому збій OCR і курсу не блокують чек; що йде назовні в зовнішній API; навіщо кеш і запобіжник; чому v3 вмикається конфігурацією.
 
+
+
+## Етап 4 — стійкість, ліміти й спостережуваність
+- **Що зробив асистент (ChatGPT):** додав `app/resilience.py` (request deadline context, per-user token bucket, circuit breaker, owner-scoped cache); розширив gateway (ліміт спроб, backoff+jitter, Retry-After, deadline), HTTP timeouts OpenAI SDK з `max_retries=0`, FX timeout/retry/circuit, request ID middleware, health, JSONL allowlist/rotation, AI kill switch, `X-Bypass-Cache`, fault map, аналізатор JSONL та тести етапу 4.
+- **Що перевірив асистент:** `python -m compileall -q app`; `pytest -q` — 99 passed, 2 skipped, 1 deselected на момент підготовки артефакту. Перевірені mock/fault-injection сценарії, tenant isolation кешу, відсутність контрольного приватного рядка в JSONL. OpenAI SDK timeout-тест і live FX тест пропущені в цьому середовищі (пакет `openai` не встановлено; live позначено окремо).
+- **Що ще має перевірити власник проєкту:** реальний провайдер (429/Retry-After, 5xx, TCP abort, connect/read p95/p99), фактичний безкоштовний тариф, live FX; порівняння кешу on/off; демонстрація `AI_ENABLED=false`; заповнення `docs/measurements.md`. Ці дані не можна підмінити вигаданими вимірюваннями.
+- **Рішення, які потрібно пояснити:** чому один дедлайн на весь сценарій; чому connect/read/deadline різні; чому повторюються лише availability failures; чому SDK retry вимкнено; різниця між 429 провайдера, per-user limit, concurrency та денним бюджетом; чому breaker не рахує auth/bad_request/no_rate; чому кеш включає owner і prompt fingerprint; чому немає fallback LLM без окремого eval; чому health не викликає модель; чому JSONL не містить prompt/зображення/PII.

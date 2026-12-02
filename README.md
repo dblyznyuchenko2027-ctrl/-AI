@@ -1,4 +1,4 @@
-# ЧекСкан AI — каркас (ПР14) + основний сценарій (ПР15) + інтерфейс і повний шлях (ПР17) + етап 3: OCR / vision і зовнішній API
+# ЧекСкан AI — каркас (ПР14) + основний сценарій (ПР15) + інтерфейс і повний шлях (ПР17) + етап 3: OCR / vision і зовнішній API + етап 4: стійкість і спостережуваність
 
 Фото чека → структуровані дані (продавець, дата, позиції, сума) → перевірка → SQLite.
 
@@ -63,3 +63,14 @@ pytest                        # за замовчуванням: без мере
 Порівняння «з OCR / без OCR» на наборі: `python -m eval.run --k 3 --ocr off --label ... --out ...` і те саме з `--ocr tesseract`.
 Тести: `pytest tests/test_amounts.py tests/test_ocr.py tests/test_fx.py tests/test_stage3_flow.py`; живий курс НБУ — лише `pytest -m live`.
 Рішення й обмеження етапу — `docs/decisions.md`, розділ «Етап 3».
+
+
+## Етап 4: стійкість і спостережуваність
+
+Схема: [docs/architecture-stage4.svg](docs/architecture-stage4.svg). Сценарій захисту: [docs/demo-stage4.md](docs/demo-stage4.md). Параметри таймаутів, повторів, лімітів, circuit breaker, кешу та журналу описані в [docs/stage4-resilience.md](docs/stage4-resilience.md). Налаштування додані в `.env.example`. Журнал за замовчуванням — `var/chekscan.jsonl` (ротується й ігнорується git). Аналіз:
+
+```bash
+python eval/analyze_logs.py var/chekscan.jsonl
+```
+
+Перевірка: `pytest -q`. Реальні вимірювання провайдера й квоти тарифу залишаються обов'язковим пунктом перед фінальною демонстрацією; шаблон запису — `docs/measurements.md`.

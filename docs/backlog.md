@@ -10,7 +10,21 @@
 - Зовнішній API: курс НБУ, сума в гривнях, кеш і запобіжник, перерахунок після правки.
 - Режими `mock` для обох кроків, стани інтерфейсу, тести, `eval.run --ocr`, схема етапу 3.
 
-## Далі
+## Зроблено в етапі 4
+- Спільний request deadline, connect/read timeout, перевірка дедлайну перед повтором; SDK retries вимкнено, gateway має обмежену кількість спроб, backoff+jitter і підтримку Retry-After.
+- Власний per-user token bucket, ліміт одночасності, окремий денний бюджет; circuit breaker для LLM і FX з health станом.
+- Owner-scoped TTL cache з prompt fingerprint, bypass header і позначкою `provider_kind=cache` у результаті.
+- Єдиний перелік помилок з `internal`, request ID через HTTP pipeline, JSONL telemetry з allowlist і ротацією поза git.
+- AI kill switch, health без звернення до моделі, fault map, тестові сценарії й аналізатор журналу.
+- Автотести етапу 4: дедлайн, max attempts, breaker, user rate limit, tenant cache isolation, cache hit, request ID, privacy журналу.
+
+## Далі (потрібне реальне середовище / демонстрація)
+- [ ] Заповнити вимірювання реальної моделі: p50/p95/p99 connect/read/full POST; уточнити 5/25/45 s за вимірюваннями.
+- [ ] Перевірити справжні 429 + Retry-After, 5xx і обрив TCP на живому провайдері.
+- [ ] Звірити RPM/TPM/RPD безкоштовного тарифу у кабінеті провайдера й підігнати локальні ліміти.
+- [ ] Запустити `eval/analyze_logs.py`, зберегти latency/error/retry/cache/cost report.
+- [ ] Зробити однаковий eval з кешем і `X-Bypass-Cache: true`, порівняти час і витрати.
+- [ ] Виконати кожен рядок fault map на реальних зовнішніх залежностях; зберегти докази/скриншоти.
 - [ ] Прогін `pytest -m live` для курсу НБУ з мережею й запис результату в `docs/measurements.md`.
 - [ ] Порівняти набір з OCR і без нього (`eval.run --ocr off|tesseract`): чи зменшує OCR кількість хибних підсумків; чи варті `ukr+eng` мовні дані.
 - [ ] Курс у SQLite замість памʼяті (переживає перезапуск; історичний курс незмінний).
