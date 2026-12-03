@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ЧекСкан AI</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <h1>ЧекСкан AI</h1>
+  <p id="mode-badge" class="badge" hidden></p>
+</header>
+
+<section id="access-panel" class="access-panel" hidden aria-labelledby="access-title">
+  <h2 id="access-title">Доступ до демоверсії</h2>
+  <p>Введіть ключ доступу, який надав адміністратор.</p>
+  <form id="access-form" novalidate>
+    <label for="access-key">Ключ доступу</label>
+    <input id="access-key" type="password" autocomplete="current-password" required>
+    <button type="submit" class="primary">Увійти</button>
+    <p id="access-error" class="field-error" role="alert" hidden></p>
+  </form>
+</section>
+
+<main id="main" aria-busy="false">
+  <!-- Стан «порожній»: що система вміє, приклад, обмеження -->
+  <section id="empty" aria-labelledby="empty-title">
+    <h2 id="empty-title">Що це</h2>
+    <p>Завантажте фото касового чека — система розпізнає продавця, дату, позиції та суму, перевірить арифметику
+      і покаже результат, який можна виправити й додати до журналу витрат.</p>
+    <ul>
+      <li><strong>Вміє:</strong> читати друкований текст чека, рахувати суму позицій і порівнювати її з підсумком.</li>
+      <li><strong>Не вміє:</strong> читати рукописні чеки, PDF, кілька чеків на одному фото.</li>
+      <li><strong>Обмеження:</strong> JPEG, PNG або WebP, до <span id="lim-size">…</span> МБ; примітка до
+        <span id="lim-note">…</span> символів.</li>
+      <li><strong>Приклад:</strong> фото чека з АТБ → «АТБ-Маркет, 2026-11-10, Хліб 28.50 + Молоко 2×42.00 = 112.50 UAH».</li>
+    </ul>
+  </section>
+
+  <form id="form" novalidate>
+    <div class="field">
+      <label for="file">Фото чека</label>
+      <input type="file" id="file" accept="image/jpeg,image/png,image/webp" aria-describedby="file-hint file-error">
+      <p id="file-hint" class="hint">JPEG, PNG або WebP.</p>
+      <p id="file-error" class="field-error" hidden></p>
+      <div id="preview" class="preview" hidden>
+        <img id="thumb" alt="Попередній перегляд вибраного фото">
+        <p id="file-info"></p>
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="note">Примітка (необовʼязково)</label>
+      <textarea id="note" rows="2" aria-describedby="note-hint note-error"></textarea>
+      <p id="note-hint" class="hint"><span id="note-count">0</span> / <span id="note-max">…</span></p>
+      <p id="note-error" class="field-error" hidden></p>
+    </div>
+
+    <div class="actions">
+      <button type="submit" id="submit" class="primary" disabled aria-describedby="submit-hint">Розпізнати</button>
+      <button type="button" id="cancel" hidden>Скасувати очікування</button>
+    </div>
+    <p id="submit-hint" class="hint">Кнопка стане активною, коли вибрано коректне фото.</p>
+  </form>
+
+  <!-- Очікування: видимий блок (не озвучується щосекунди) і окрема область aria-live -->
+  <div id="wait" class="wait" hidden>
+    <span class="spinner" aria-hidden="true"></span>
+    <span>Розпізнаємо чек… минуло <span id="wait-sec">0</span> с</span>
+  </div>
+  <div id="live" class="sr-only" role="status" aria-live="polite"></div>
+
+  <div id="error-box" class="error-box" role="alert" hidden></div>
+
+  <section id="result" aria-labelledby="result-title" hidden></section>
+
+  <section id="history-section" aria-labelledby="history-title">
+    <h2 id="history-title">Мої чеки</h2>
+    <p id="history-empty" class="hint">Поки що порожньо. Тут зʼявляться розпізнані чеки, і вони не зникнуть після перезавантаження.</p>
+    <ul id="history" class="history"></ul>
+  </section>
+</main>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

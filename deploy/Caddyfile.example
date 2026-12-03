@@ -1,0 +1,5 @@
+# Замініть домен на власний і спрямуйте його DNS A-запис на public IP VM.
+chekscan.example.com {
+    encode zstd gzip
+    reverse_proxy 127.0.0.1:8000
+}

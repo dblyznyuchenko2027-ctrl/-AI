@@ -1,0 +1,137 @@
+<svg width="100%" viewBox="0 0 680 590" role="img" xmlns="http://www.w3.org/2000/svg" xmlns:c2pa="http://c2pa.org/manifest">
+<title>Архітектура ЧекСкан AI. Етап 3: OCR / vision і зовнішній API</title>
+<desc>Етап 3 розвиває етап 2: пунктирні блоки OCR / vision і Зовнішній API тепер реалізовані. Інтерфейс спілкується із сервером по HTTP і JSON. Сервер має п'ять шарів: контролер, прикладний сервіс, оркестрація AI, шлюз, провайдер. Оркестрація виконує OCR, збирає контекст, застосовує шаблон v3, перевіряє відповідь, звіряє її з OCR і додає курс НБУ. OCR (tesseract) і зовнішній API (курс НБУ) не блокують чек при збої. Сервіс пише в SQLite.</desc>
+<style>
+  :root{
+    --frame:#FCFCFB; --frame-s:rgba(11,11,11,.2); --txt:#0B0B0B; --muted:#52514E; --arrow:#898781;
+    --g-f:#F1EFE8; --g-s:#5F5E5A; --g-t:#444441; --g-m:#5F5E5A;
+    --t-f:#E1F5EE; --t-s:#0F6E56; --t-t:#085041; --t-m:#0F6E56; --c-f:#F7FCFA;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --frame:#1F1E1D; --frame-s:rgba(255,255,255,.2); --txt:#F2F1EC; --muted:#B4B2A9; --arrow:#9C9A92;
+      --g-f:#2C2C2A; --g-s:#B4B2A9; --g-t:#D3D1C7; --g-m:#B4B2A9;
+      --t-f:#04342C; --t-s:#5DCAA5; --t-t:#9FE1CB; --t-m:#5DCAA5; --c-f:#0A4A3E;
+    }
+  }
+  text{font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-anchor:middle;dominant-baseline:central}
+  .frame{fill:var(--frame);stroke:var(--frame-s);stroke-width:.5}
+  .fr-t{fill:var(--txt);font-size:14px;font-weight:500}
+  .g{fill:var(--g-f);stroke:var(--g-s);stroke-width:.5}
+  .gd{fill:var(--g-f);stroke:var(--g-s);stroke-width:.5;stroke-dasharray:4 3}
+  .gt{fill:var(--g-t);font-size:14px;font-weight:500}
+  .gm{fill:var(--g-m);font-size:12px}
+  .t{fill:var(--t-f);stroke:var(--t-s);stroke-width:.5}
+  .tt{fill:var(--t-t);font-size:14px;font-weight:500}
+  .tm{fill:var(--t-m);font-size:12px}
+  .chip{fill:var(--c-f);stroke:var(--t-s);stroke-width:.5}
+  .chipd{fill:var(--c-f);stroke:var(--t-s);stroke-width:.5;stroke-dasharray:4 3}
+  .ct{fill:var(--t-t);font-size:11px;font-weight:500}
+  .a{fill:none;stroke:var(--arrow);stroke-width:1.5}
+  .ad{fill:none;stroke:var(--arrow);stroke-width:1.5;stroke-dasharray:4 3}
+  .lbl{fill:var(--muted);font-size:12px}
+  .lg{fill:var(--frame);stroke:var(--frame-s);stroke-width:.5}
+  .lgd{fill:var(--frame);stroke:var(--frame-s);stroke-width:.5;stroke-dasharray:4 3}
+  .stage{fill:var(--txt);font-size:15px;font-weight:500}
+  .lt{fill:var(--muted);font-size:12px;text-anchor:start}
+</style>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="#898781" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+
+<text class="stage" x="340" y="16">Етап 3: OCR / vision і зовнішній API</text>
+
+<!-- рамка сервера -->
+<rect class="frame" x="170" y="34" width="330" height="484" rx="12"/>
+<text class="fr-t" x="335" y="54">Сервер (FastAPI)</text>
+
+<!-- 1. контролер -->
+<rect class="t" x="185" y="72" width="300" height="52" rx="8"/>
+<text class="tt" x="335" y="88">Контролер</text>
+<text class="tm" x="335" y="107">9 маршрутів, CSP, єдиний формат помилок</text>
+
+<!-- 2. сервіс -->
+<rect class="t" x="185" y="140" width="300" height="52" rx="8"/>
+<text class="tt" x="335" y="156">Прикладний сервіс</text>
+<text class="tm" x="335" y="175">файл за вмістом, ідемпотентність, правка</text>
+
+<!-- 3. оркестрація (етап 3: розширена) -->
+<rect class="t" x="185" y="208" width="300" height="110" rx="8"/>
+<text class="tt" x="335" y="224">Оркестрація AI</text>
+<rect class="chip" x="191" y="236" width="68" height="24" rx="5"/><text class="ct" x="225" y="248">OCR</text>
+<rect class="chip" x="265" y="236" width="68" height="24" rx="5"/><text class="ct" x="299" y="248">контекст</text>
+<rect class="chip" x="339" y="236" width="68" height="24" rx="5"/><text class="ct" x="373" y="248">шаблон v3</text>
+<rect class="chip" x="413" y="236" width="68" height="24" rx="5"/><text class="ct" x="447" y="248">валідація</text>
+<rect class="chip" x="191" y="266" width="92" height="24" rx="5"/><text class="ct" x="237" y="278">звірка з OCR</text>
+<rect class="chip" x="289" y="266" width="92" height="24" rx="5"/><text class="ct" x="335" y="278">курс у UAH</text>
+<rect class="chip" x="387" y="266" width="92" height="24" rx="5"/><text class="ct" x="433" y="278">сценарій</text>
+<text class="tm" x="335" y="304">збій OCR чи курсу не блокує чек</text>
+
+<!-- 4. шлюз -->
+<rect class="t" x="185" y="334" width="300" height="52" rx="8"/>
+<text class="tt" x="335" y="350">Шлюз</text>
+<text class="tm" x="335" y="369">таймаут, повтори збоїв звʼязку, ліміт</text>
+
+<!-- 5. провайдер -->
+<rect class="t" x="185" y="402" width="300" height="100" rx="8"/>
+<text class="tt" x="335" y="418">Провайдер (контракт Provider)</text>
+<rect class="chip" x="191" y="432" width="92" height="22" rx="5"/><text class="ct" x="237" y="443">mock</text>
+<rect class="chip" x="289" y="432" width="92" height="22" rx="5"/><text class="ct" x="335" y="443">recorded</text>
+<rect class="chip" x="387" y="432" width="92" height="22" rx="5"/><text class="ct" x="433" y="443">openai_compat</text>
+<rect class="chipd" x="191" y="462" width="141" height="22" rx="5"/><text class="ct" x="261" y="473">fallback</text>
+<rect class="chipd" x="338" y="462" width="141" height="22" rx="5"/><text class="ct" x="408" y="473">cache</text>
+
+<!-- стрілки між шарами -->
+<line class="a" x1="335" y1="126" x2="335" y2="138" marker-end="url(#arrow)"/>
+<line class="a" x1="335" y1="194" x2="335" y2="206" marker-end="url(#arrow)"/>
+<line class="a" x1="335" y1="320" x2="335" y2="332" marker-end="url(#arrow)"/>
+<line class="a" x1="335" y1="388" x2="335" y2="400" marker-end="url(#arrow)"/>
+
+<!-- ліва колонка -->
+<rect class="g" x="8" y="72" width="92" height="52" rx="8"/>
+<text class="gt" x="54" y="88">Інтерфейс</text>
+<text class="gm" x="54" y="107">HTML + JS</text>
+<line class="a" x1="102" y1="98" x2="183" y2="98" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+<text class="lbl" x="136" y="86">HTTP/JSON</text>
+
+<rect class="g" x="8" y="225" width="92" height="46" rx="8"/>
+<text class="gt" x="54" y="241">prompts/</text>
+<text class="gm" x="54" y="259">v1, v2, v3</text>
+<line class="a" x1="102" y1="248" x2="183" y2="248" marker-end="url(#arrow)"/>
+
+<rect class="g" x="8" y="429" width="92" height="46" rx="8"/>
+<text class="gt" x="54" y="445">.env</text>
+<text class="gm" x="54" y="463">режим, ключ</text>
+<line class="a" x1="102" y1="452" x2="183" y2="452" marker-end="url(#arrow)"/>
+
+<!-- права колонка -->
+<rect class="g" x="535" y="143" width="130" height="46" rx="8"/>
+<text class="gt" x="600" y="159">SQLite</text>
+<text class="gm" x="600" y="177">чеки, idem-ключ</text>
+<line class="a" x1="487" y1="166" x2="533" y2="166" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+
+<rect class="g" x="535" y="212" width="130" height="46" rx="8"/>
+<text class="gt" x="600" y="228">OCR / vision</text>
+<text class="gm" x="600" y="246">tesseract, mock</text>
+<line class="a" x1="487" y1="235" x2="533" y2="235" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+
+<rect class="g" x="535" y="272" width="130" height="46" rx="8"/>
+<text class="gt" x="600" y="288">Зовнішній API</text>
+<text class="gm" x="600" y="306">курс НБУ, HTTPS</text>
+<line class="a" x1="487" y1="295" x2="533" y2="295" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+<text class="lbl" x="600" y="331">кеш і запобіжник</text>
+
+<rect class="g" x="535" y="346" width="130" height="46" rx="8"/>
+<text class="gt" x="600" y="362">Ліміт і журнал</text>
+<text class="gm" x="600" y="380">USD, виклики, маска</text>
+<line class="a" x1="487" y1="369" x2="533" y2="369" marker-end="url(#arrow)"/>
+
+<rect class="g" x="535" y="429" width="130" height="46" rx="8"/>
+<text class="gt" x="600" y="445">Модель (LLM)</text>
+<text class="gm" x="600" y="463">OpenAI-сумісний API</text>
+<line class="a" x1="487" y1="452" x2="533" y2="452" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+
+<!-- легенда -->
+<rect class="lg" x="30" y="548" width="22" height="14" rx="3"/>
+<text class="lt" x="60" y="555">є зараз</text>
+<rect class="lgd" x="150" y="548" width="22" height="14" rx="3"/>
+<text class="lt" x="180" y="555">зарезервовано / зʼявиться пізніше</text>
+</svg>

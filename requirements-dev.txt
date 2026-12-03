@@ -1,0 +1,7 @@
+# Development/test extras; runtime transitive dependencies are pinned separately.
+-r requirements-runtime.lock
+colorama==0.4.6
+iniconfig==2.3.0
+pluggy==1.6.0
+Pygments==2.20.0
+pytest==9.0.2

@@ -1,0 +1,21 @@
+.env
+data/*.db
+__pycache__/
+.pytest_cache/
+.venv/
+
+# JSONL telemetry and rotated logs
+var/*.jsonl
+var/*.jsonl.*
+
+# Production secrets, local SQLite sidecar files and backups
+.env.production
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.backup
+
+# Any local environment variant; keep only the safe example template
+.env.*
+!.env.example
